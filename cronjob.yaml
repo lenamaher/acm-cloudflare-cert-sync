@@ -1,0 +1,39 @@
+# Daily CronJob that syncs the ACM certificate to Cloudflare.
+# Create cert-sync-config (ConfigMap) and cert-sync-secrets (Secret) separately -
+# do NOT commit real values. The service account must be bound to an IAM role
+# (IRSA) that allows acm:ExportCertificate on the certificate.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: acm-cloudflare-cert-sync
+spec:
+  schedule: "0 2 * * *"          # daily 02:00 UTC
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          serviceAccountName: acm-cloudflare-cert-sync
+          restartPolicy: Never
+          containers:
+            - name: cert-sync
+              image: <your-registry>/acm-cloudflare-cert-sync:latest
+              env:
+                - name: AWS_REGION
+                  value: us-east-1
+                - name: ACM_CERTIFICATE_ARN
+                  valueFrom:
+                    configMapKeyRef: { name: cert-sync-config, key: acmCertificateArn }
+                - name: CLOUDFLARE_ZONE_ID
+                  valueFrom:
+                    configMapKeyRef: { name: cert-sync-config, key: cloudflareZoneId }
+                - name: PRIMARY_HOSTNAME
+                  valueFrom:
+                    configMapKeyRef: { name: cert-sync-config, key: primaryHostname }
+                - name: ACM_EXPORT_PASSPHRASE
+                  valueFrom:
+                    secretKeyRef: { name: cert-sync-secrets, key: acmExportPassphrase }
+                - name: CLOUDFLARE_API_TOKEN
+                  valueFrom:
+                    secretKeyRef: { name: cert-sync-secrets, key: cloudflareApiToken }
